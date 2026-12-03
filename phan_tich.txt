@@ -1,0 +1,105 @@
+Phân tích và thiết kế: Viettel Tower Access Log CLI
+
+Quy ước: n là số lượt trong nhật ký, k là số lượt cần xem.
+
+1. Input/Output
+
+Năm bẫy: (1) giờ sai, (2) giờ lùi, (3) mã thẻ hoặc số lượt sai, (4) dữ liệu lớn, (5) menu sai.
+
+Chức năng 1: Xem các lượt gần nhất (latest_menu, latest)
+Input: logs và k (nhập là chuỗi). Output: list tối đa k lượt, mới nhất trước.
+Trường hợp	Kết quả
+Thường (k = 3)	`1. 13:30
+Bẫy 3, k lớn hơn số lượt	in tất cả (nhật ký mẫu k = 20 in 9 dòng sau khi ghi thêm một lượt)
+Bẫy 3, k là 0, -1, 2.5, abc, rỗng	Lỗi: Số lượt phải là số nguyên dương
+Nhật ký rỗng	không có dòng nào được in
+Nhật ký	không bị đổi
+Chức năng 2: Ghi lượt quẹt mới (add_menu, add_swipe, parse_time)
+Input: mã thẻ và giờ HH:MM (chuỗi). Output: lượt [mã thẻ, phút] được thêm vào cuối nhật ký.
+Trường hợp	Kết quả
+Thường	vt5000, 14:00 thành Đã ghi lượt VT5000 lúc 14:00. Tổng 9 lượt. (mã được chuẩn hóa thành chữ hoa)
+Bẫy 1	7:05, 24:00, 08:60, 08-30: Lỗi: Giờ quẹt phải có dạng HH:MM từ 00:00 đến 23:59
+Bẫy 2	sớm hơn lượt cuối: Lỗi: Giờ quẹt không được sớm hơn lượt trước (14:00); bằng giờ lượt cuối vẫn ghi được
+Bẫy 3	VT12, AB1234: Lỗi: Mã thẻ phải gồm VT và 4 chữ số
+Nhật ký rỗng	lượt đầu tiên luôn ghi được
+
+Mọi kiểm tra chạy xong rồi mới append, nên lỗi không làm đổi nhật ký.
+
+Chức năng 3: Tra cứu (search_menu, count_card, busiest_hour)
+Trường hợp	Kết quả
+1, thẻ vt1024	Thẻ VT1024 quẹt 3 lượt. (không phân biệt hoa thường); thẻ không có: 0 lượt
+2	Giờ đông nhất: 08:00-08:59 với 3 lượt.; hàm trả (8, 3)
+Bằng nhau	lấy giờ sớm hơn
+Nhật ký rỗng	busiest_hour trả (None, 0); menu in Chưa có lượt quẹt nào.
+Bẫy 4	200.000 lượt xử lý xong trong 3 giây (xem mục 3)
+Bẫy 5	menu phụ sai: Lựa chọn không hợp lệ.
+Chức năng 4: Đo hiệu năng (benchmark_menu, benchmark)
+Input: không có. Output: bảng thời gian (ms) cho n = 20.000, 40.000, 80.000 và tỉ lệ so với dòng trước; benchmark trả list bộ (n, ms đếm lượt, ms giờ đông nhất).
+Chức năng 5 và menu chính
+
+5 in Đã lưu nhật ký. Tạm biệt!. Lựa chọn khác 1 đến 5 in Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5. (Bẫy 5) rồi hỏi lại.
+
+2. Luồng chương trình
+main():
+    logs ← make_logs()
+    LẶP:
+        in menu chính; choice ← đọc
+        "1".."4": gọi chức năng tương ứng
+        "5": in lời chào; DỪNG
+        khác: in thông báo lựa chọn sai
+
+add_menu(logs):
+    hỏi mã thẻ và giờ
+    thử add_swipe: kiểm tra mã → parse_time → so với lượt cuối → append
+    BẮT ValueError → in "Lỗi: <thông báo>"
+
+busiest_hour(logs):
+    counts ← 24 ô bằng 0
+    VỚI mỗi lượt: counts[phút // 60] += 1
+    duyệt giờ 1..23, chỉ đổi giờ đỉnh khi counts lớn hơn hẳn (">")
+
+Hàm nghiệp vụ không gọi input() hay print(); chúng báo lỗi bằng ValueError.
+
+3. Big-O
+Thao tác	Thời gian	Bộ nhớ phụ	Giải thích
+Xem k lượt (latest)	O(k)	O(k)	đi lùi từ cuối, chỉ tạo list k phần tử; không đảo cả nhật ký
+Ghi lượt (add_swipe)	O(1)	O(1)	chỉ so với lượt cuối rồi append (O(1) khấu hao)
+Đếm theo thẻ (count_card)	O(n)	O(1)	phải xét từng lượt
+Giờ đông nhất (busiest_hour)	O(n)	O(1)	một lượt duyệt với đúng 24 ô đếm, rồi xét 24 ô
+
+Với nhật ký 200.000 lượt: kiểm tra có sẵn (đếm một thẻ và tìm giờ đông nhất) đạt trong giới hạn 3 giây.
+
+4. Bảng số đo (chức năng 4)
+
+Môi trường: Python 3.13 trên máy chạy bài này (cloud sandbox, không phải máy soạn đề). benchmark dùng timeit.repeat (5 lượt, mỗi lượt number = 10), lấy lượt nhanh nhất và chia cho number.
+
+Một lần chạy chức năng 4:
+
+n	đếm lượt một thẻ (ms)	giờ đông nhất (ms)
+20000	0.95	0.84
+40000	2.05 (x2.2)	1.58 (x1.9)
+80000	3.98 (x1.9)	3.19 (x2.0)
+
+Nhận xét: n gấp đôi thì thời gian tăng khoảng 2 lần, khớp với O(n). Nếu là O(n²) thì tỉ lệ phải gần 4, còn nếu là O(log n) thì gần như không đổi.
+
+Vì sao không kết luận từ một lần chạy
+
+Tôi chạy benchmark thêm 5 lần nữa. Tỉ lệ giữa hai dòng liên tiếp dao động từ x1.25 đến x2.7, dù thuật toán không đổi:
+
+Lần	Tỉ lệ 40.000/20.000 (đếm, giờ đông nhất)	Tỉ lệ 80.000/40.000 (đếm, giờ đông nhất)
+1	2.13, 2.08	1.90, 1.97
+2	2.07, 2.03	1.87, 2.13
+3	2.23, 1.84	2.18, 1.88
+4	2.09, 1.60	2.00, 2.72
+5	2.33, 2.05	1.25, 1.26
+6	2.44, 2.67	1.70, 1.44
+
+Nếu chỉ đo đơn lẻ một lần (number = 1), các tỉ lệ thấp nhất khoảng 1.5 và cao nhất khoảng 2.7. Lý do dao động:
+
+Máy còn chạy việc khác, bộ nhớ đệm CPU và trình dọn rác của Python làm mỗi lần đo lệch một chút.
+Thời gian đo rất ngắn (vài ms), nên một sai số nhỏ cũng đổi tỉ lệ nhiều.
+Dữ liệu chỉ có ba mức n, nên không đủ để suy ra bậc tăng trưởng chặt chẽ.
+
+Vì vậy cần đo lặp nhiều lần và lấy giá trị nhanh nhất hoặc trung vị, thay vì tin một lần chạy. Dù dao động, tỉ lệ vẫn tập trung quanh 2 và không có lần nào tiến gần 4, nên kết luận "tuyến tính" có cơ sở. Đo thêm các mức n lớn hơn (160.000, 320.000) sẽ giúp chắc chắn hơn.
+
+Với câu hỏi nâng cấp máy chủ: nhật ký dài gấp đôi thì mỗi lần tra cứu chậm khoảng gấp đôi, tăng tuyến tính chứ không bùng nổ. Ở 80.000 lượt, mỗi lần tra cứu vẫn chỉ vài ms.

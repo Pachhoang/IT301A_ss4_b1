@@ -1,0 +1,98 @@
+Phân tích lỗi giao_dich_lon.py
+
+Quy ước: n là số giao dịch.
+
+1. largest([]) gây IndexError
+
+Mã cũ chỉ có một trường hợp cơ sở: len(transactions) == 1. Với list rỗng, điều kiện này sai, nên hàm đi tiếp đến transactions[0], mà list rỗng không có phần tử nào: IndexError.
+
+Sửa bằng cách thêm cơ sở cho list rỗng trước, và giữ cơ sở một phần tử:
+
+python
+if len(transactions) == 0:
+    return None
+if len(transactions) == 1:
+    return transactions[0]
+
+Cơ sở một phần tử vẫn cần để dừng đệ quy: nếu bỏ nó, list một phần tử sẽ gọi largest([]) và trả None, rồi phép so sánh transactions[0] > None báo TypeError.
+
+2. Cây lời gọi của mã cũ
+
+Mã cũ gọi largest(transactions[1:]) hai lần (một lần trong điều kiện if, một lần ở return cuối).
+
+List tăng dần [1, 2, 3]: 1 > largest([2, 3]) sai nên phải gọi lần hai; tương tự ở các tầng dưới.
+
+L[1,2,3]
+├── L[2,3]
+│   ├── L[3]
+│   └── L[3]
+└── L[2,3]
+    ├── L[3]
+    └── L[3]
+
+Tổng: 7 lời gọi (1 + 2 + 4).
+
+List giảm dần [3, 2, 1]: 3 > largest([2, 1]) đúng ngay nên không cần gọi lần hai.
+
+L[3,2,1]
+└── L[2,1]
+    └── L[1]
+
+Tổng: 3 lời gọi.
+
+3. Số lời gọi của mã cũ (đo bằng biến đếm toàn cục)
+n	Tăng dần	Giảm dần
+1	1	1
+2	3	2
+3	7	3
+4	15	4
+10	1.023	10
+15	32.767	15
+20	1.048.575	20
+
+Với list tăng dần, số lời gọi là 2ⁿ − 1, nhân đôi mỗi khi thêm một phần tử. Công thức: T(n) = 1 + 2·T(n−1). Với n = 30, đó là hơn một tỷ lời gọi, nên ứng dụng đứng yên và máy chủ thống kê tăng tải.
+
+Vì sao list giảm dần lại nhanh: phần tử đầu luôn lớn hơn giá trị lớn nhất của phần còn lại, nên điều kiện if đúng ở mọi tầng và hàm trả về ngay, không bao giờ chạy tới lời gọi thứ hai. Mỗi tầng chỉ gọi một lần, T(n) = 1 + T(n−1) = n.
+
+Điều này nguy hiểm vì lỗi ẩn với dữ liệu giảm dần (và dữ liệu ngẫu nhiên thường chỉ chậm vừa phải), nhưng bùng nổ với dữ liệu tăng dần, là thói quen chi tiêu rất phổ biến.
+
+4. Sửa phần ghép: mỗi tầng gọi đệ quy một lần
+python
+rest_largest = largest(transactions[1:])
+if transactions[0] > rest_largest:
+    return transactions[0]
+return rest_largest
+
+Kết quả của lời gọi được lưu vào biến rest_largest rồi dùng lại, nên không cần gọi lần hai.
+
+Ba câu hỏi của Lesson 01:
+
+Cơ sở trả đúng chưa? List rỗng trả None; một phần tử trả chính nó. Cả hai đúng.
+Phần ghép đúng chưa? Lớn nhất của cả list là số lớn hơn giữa phần tử đầu và lớn nhất của phần còn lại. Khi bằng nhau, trả về rest_largest có cùng giá trị, nên không đổi kết quả. Ví dụ [5, 9, 2, 9, 1] ra 9.
+Có tiến về cơ sở không? Mỗi lời gọi nhận transactions[1:], ngắn hơn đúng 1 phần tử, nên cuối cùng chạm list một phần tử. Vì list rỗng đã được xử lý trước, phần còn lại ở bước đệ quy luôn có ít nhất 1 phần tử.
+
+Số lời gọi sau khi sửa (đã đo): list dài n cần đúng n lời gọi (n = 1, 2, 3, 10, 20, 30 cho lần lượt 1, 2, 3, 10, 20, 30). Số lời gọi tăng tuyến tính, O(n), thay vì 2ⁿ. List 30 giao dịch tăng dần xử lý trong khoảng 0,05 ms.
+
+5. Lát cắt transactions[1:]
+
+Lời gọi thứ i (i = 0, 1, 2, ...) nhận list dài n − i và tạo lát cắt dài n − i − 1. Tổng số phần tử được sao chép:
+
+(n − 1) + (n − 2) + ... + 1 + 0 = n(n − 1) / 2
+
+Tức là O(n²). Vì mỗi lát cắt nằm trên ngăn xếp cho đến khi các lời gọi trả về, bộ nhớ phụ cũng cỡ n²/2 tham chiếu.
+
+n	Tổng phần tử sao chép	Đỉnh bộ nhớ đo được
+100	4.950	khoảng 41 KiB
+300	44.850	khoảng 362 KiB
+500	124.750	khoảng 997 KiB
+
+Ảnh hưởng khi n chỉ vài trăm: chi phí này nhỏ (cỡ 1 MB, dưới một phần nghìn giây), nên chấp nhận được cho bài toán này. Phần đáng lo ngại hơn là độ sâu đệ quy: Python mặc định giới hạn khoảng 1.000 tầng, và largest với list khoảng 1.000 phần tử trở lên sẽ báo RecursionError. Nếu có thể gặp list lớn hơn, nên dùng chỉ số thay cho lát cắt (khi đó chỉ còn O(n) bộ nhớ nhưng độ sâu vẫn là n), hoặc dùng vòng lặp; đề yêu cầu giữ đệ quy nên không dùng ở đây.
+
+6. Bốn bộ dữ liệu thử
+Bộ dữ liệu	Input	Kết quả mong đợi
+List rỗng	[]	None
+Một phần tử	[75000]	75000
+Tăng dần	[10000 * k for k in range(1, 31)]	300000, trong khoảng 1 giây
+Hai giao dịch bằng nhau và lớn nhất	[100000, 900000, 50000, 900000]	900000
+
+Tôi đã chạy cả bốn bộ trong kiểm tra. Ngoài ra, tôi đối chiếu largest với max trên 3.000 list ngẫu nhiên có nhiều giá trị trùng nhau: kết quả khớp và list đầu vào không bị sửa.
